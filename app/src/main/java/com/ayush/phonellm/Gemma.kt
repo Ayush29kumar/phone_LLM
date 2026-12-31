@@ -49,12 +49,12 @@ class Gemma private constructor(private val context: Context) {
     }
 
     /** Streams the model's reply to [prompt] as text chunks. One fresh conversation per call. */
-    fun generate(system: String, prompt: String): Flow<String> {
+    fun generate(system: String, prompt: String, temperature: Double = 0.7): Flow<String> {
         val e = checkNotNull(engine) { "Model not loaded" }
         val conversation = e.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(system),
-                samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.7),
+                samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = temperature),
             )
         )
         // One generation at a time: the builder and a mini-app's phone.ask() share this engine.

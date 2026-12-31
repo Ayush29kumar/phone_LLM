@@ -8,12 +8,14 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <package android:name="com.arlosoft.macrodroid" />
+        <package android:name="com.termux" />
     </queries>
 
     <application
@@ -73,6 +75,13 @@
         <receiver
             android:name=".ReminderReceiver"
             android:exported="false" />
+
+        <receiver android:name=".MacroResultReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="com.ayush.phonellm.MACRO_RESULT" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".ScriptResultReceiver" android:exported="false" />
 
         <receiver
             android:name=".WidgetPinnedReceiver"
