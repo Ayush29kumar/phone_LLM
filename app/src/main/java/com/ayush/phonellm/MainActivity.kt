@@ -143,6 +143,6 @@ class MainActivity : ComponentActivity() {
             return
         }
         val ok = sm.requestPinShortcut(info, null)
-        Toast.makeText(this, if (ok) "Confirm in your launcher to add it" else "Launcher refused the shortcut", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, if (ok) "Added to your home screen" else "Launcher refused the shortcut", Toast.LENGTH_LONG).show()
     }
 }
