@@ -81,7 +81,9 @@ class MiniAppWidget : AppWidgetProvider() {
 class WidgetPinnedReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        val appId = intent.getStringExtra(ViewerActivity.EXTRA_APP_ID) ?: return
+        val appId = intent.getStringExtra(ViewerActivity.EXTRA_APP_ID)
+        android.util.Log.i("PhonePlayground", "pinned callback widgetId=$widgetId appId=$appId")
+        if (appId == null) return
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
         WidgetLinks.set(context, widgetId, appId)
         WidgetRefresh.ensure(context)

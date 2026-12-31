@@ -24,6 +24,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+private const val TAG = "PhonePlayground"
+
 class MainActivity : ComponentActivity() {
     private lateinit var gemma: Gemma
     private lateinit var store: MiniAppStore
@@ -32,6 +34,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         gemma = Gemma.shared(applicationContext)
         store = MiniAppStore(applicationContext)
+        // Debug builds only: lets a test pin a widget without tapping the screen.
+        val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (debuggable) intent.getStringExtra("debug.pin")?.let { id -> store.list().firstOrNull { it.id == id }?.let { pin(it) } }
         setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Screen() } } }
     }
 
@@ -141,6 +146,7 @@ class MainActivity : ComponentActivity() {
             MiniAppWidget.refresh(applicationContext, app.id)
         }
         val wm = AppWidgetManager.getInstance(this)
+        android.util.Log.i(TAG, "pin ${app.id}: widgetPinSupported=${wm.isRequestPinAppWidgetSupported}")
         if (wm.isRequestPinAppWidgetSupported) {
             val callback = PendingIntent.getBroadcast(
                 this, app.id.hashCode(),
@@ -148,7 +154,9 @@ class MainActivity : ComponentActivity() {
                 // Mutable so the system can add the new widget id to it.
                 PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            if (wm.requestPinAppWidget(MiniAppWidget.component(this), null, callback)) {
+            val asked = wm.requestPinAppWidget(MiniAppWidget.component(this), null, callback)
+            android.util.Log.i(TAG, "requestPinAppWidget returned $asked")
+            if (asked) {
                 Toast.makeText(this, "Adding widget to your home screen", Toast.LENGTH_SHORT).show()
                 return
             }
