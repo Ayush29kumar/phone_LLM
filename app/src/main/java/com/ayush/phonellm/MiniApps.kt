@@ -57,6 +57,10 @@ object Prompts {
         Keep it SHORT: under 60 lines total. Compact CSS (a few rules, no comments, no hover or animation rules). Plain JavaScript, no libraries.
         Dark background (#111), white text, one accent colour, big touch-friendly buttons, viewport meta tag, a <title>.
         No network, no external files. Use localStorage only if the app must remember data.
+        If the app needs phone data or actions, use the built-in `phone` object (every call returns a Promise, use await):
+        phone.battery() -> {level, charging}; phone.calendar(days) -> [{title, start, end, location}] (times in ms);
+        phone.notify(title, text, minutesFromNow) schedules a reminder; phone.vibrate(ms); phone.copy(text); phone.share(text);
+        phone.ask(question) -> short text answer from the on-device AI. Wrap calls in try/catch: the user may refuse.
         Do exactly what is asked: if asked for win and loss counters, show two counters (Wins, Losses) with +1 buttons and a reset.
         Example shape:
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Counter</title>

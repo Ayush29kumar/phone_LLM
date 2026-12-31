@@ -52,6 +52,10 @@ object Snapshots {
         main.post {
             val web = WebView(context)
             Sandbox.configure(web)
+            // Passive bridge: widget pictures may show data the user already allowed, and never ask.
+            val title = MiniAppStore(context).list().firstOrNull { it.id == appId }?.title ?: "Mini-app"
+            val bridge = PhoneBridge(context.applicationContext, null, appId, title, web)
+            web.addJavascriptInterface(bridge, PhoneBridge.NAME)
             val w = 720
             val h = 720
             web.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
@@ -65,12 +69,13 @@ object Snapshots {
                     main.postDelayed({
                         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                         web.draw(Canvas(bmp))
+                        bridge.close()
                         web.destroy()
                         done(bmp)
-                    }, 400)
+                    }, 900)
                 }
             }
-            web.loadDataWithBaseURL(Sandbox.origin(appId), html, "text/html", "utf-8", null)
+            web.loadDataWithBaseURL(Sandbox.origin(appId), PhoneBridge.inject(html), "text/html", "utf-8", null)
         }
     }
 

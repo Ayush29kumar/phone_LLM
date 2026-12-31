@@ -30,15 +30,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        gemma = Gemma(applicationContext)
+        gemma = Gemma.shared(applicationContext)
         store = MiniAppStore(applicationContext)
         setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Screen() } } }
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        if (isFinishing) gemma.close()
-    }
 
     @Composable
     private fun Screen() {
@@ -119,7 +115,7 @@ class MainActivity : ComponentActivity() {
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 TextButton(onClick = { pin(app) }) { Text("Add widget") }
                                 TextButton(onClick = { editing = app }) { Text("Edit") }
-                                TextButton(onClick = { store.delete(app.id); Snapshots.delete(applicationContext, app.id); MiniAppWidget.refresh(applicationContext, app.id); apps = store.list() }) { Text("Delete") }
+                                TextButton(onClick = { store.delete(app.id); Snapshots.delete(applicationContext, app.id); Grants.clear(applicationContext, app.id); MiniAppWidget.refresh(applicationContext, app.id); apps = store.list() }) { Text("Delete") }
                             }
                         }
                     }

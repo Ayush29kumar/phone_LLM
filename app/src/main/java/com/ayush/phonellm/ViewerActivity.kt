@@ -8,6 +8,7 @@ import android.webkit.WebView
 class ViewerActivity : Activity() {
     private var web: WebView? = null
     private var appId: String? = null
+    private var bridge: PhoneBridge? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -20,7 +21,9 @@ class ViewerActivity : Activity() {
         appId = id
         val view = WebView(this)
         Sandbox.configure(view)
-        view.loadDataWithBaseURL(Sandbox.origin(id), html, "text/html", "utf-8", null)
+        val title = MiniAppStore(this).list().firstOrNull { it.id == id }?.title ?: "Mini-app"
+        bridge = PhoneBridge(applicationContext, this, id, title, view).also { view.addJavascriptInterface(it, PhoneBridge.NAME) }
+        view.loadDataWithBaseURL(Sandbox.origin(id), PhoneBridge.inject(html), "text/html", "utf-8", null)
         setContentView(view)
         web = view
     }
@@ -36,7 +39,13 @@ class ViewerActivity : Activity() {
         }
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        PermissionAsk.onResult(requestCode, grantResults)
+    }
+
     override fun onDestroy() {
+        bridge?.close()
         web?.destroy()
         super.onDestroy()
     }
