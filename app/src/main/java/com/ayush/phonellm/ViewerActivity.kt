@@ -29,8 +29,15 @@ class ViewerActivity : Activity() {
             blockNetworkLoads = true
         }
         web.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-                WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            // The page itself is loaded as a data: URL; only real network requests are blocked.
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val scheme = request.url.scheme
+                return if (scheme == "http" || scheme == "https" || scheme == "file" || scheme == "content") {
+                    WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                } else {
+                    null
+                }
+            }
         }
         // A per-app origin keeps each app's localStorage separate.
         web.loadDataWithBaseURL("https://app-$id.local/", html, "text/html", "utf-8", null)
