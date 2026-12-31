@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- No INTERNET permission on purpose: the model runs on-device and
+         generated mini-apps cannot reach the network. -->
+    <application
+        android:allowBackup="false"
+        android:label="Phone Playground"
+        android:largeHeap="true"
+        android:theme="@style/Theme.Playground">
+
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ViewerActivity"
+            android:exported="true"
+            android:documentLaunchMode="always"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Playground">
+            <intent-filter>
+                <action android:name="com.ayush.phonellm.OPEN_APP" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
