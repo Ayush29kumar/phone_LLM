@@ -15,24 +15,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 private const val TAG = "PhonePlayground"
 
 class MainActivity : ComponentActivity() {
-    private lateinit var gemma: Gemma
     private lateinit var store: MiniAppStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        gemma = Gemma.shared(applicationContext)
         store = MiniAppStore(applicationContext)
         // Debug builds only: lets a test pin a widget without tapping the screen.
         val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -43,75 +39,52 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
-        val scope = rememberCoroutineScope()
-        var apps by remember { mutableStateOf(store.list()) }
-        var status by remember { mutableStateOf(if (gemma.modelPresent) "Model found. Loads on first use." else "Model missing") }
-        var prompt by remember { mutableStateOf("") }
-        var editing by remember { mutableStateOf<MiniApp?>(null) }
-        var output by remember { mutableStateOf("") }
-        var busy by remember { mutableStateOf(false) }
-        var job by remember { mutableStateOf<Job?>(null) }
+        val vm: BuilderModel = viewModel()
+        val apps = vm.apps
+        val busy = vm.busy
 
-        fun generate() {
-            val request = prompt.trim()
-            if (request.isEmpty() || busy) return
-            val target = editing
-            busy = true
-            output = ""
-            job = scope.launch {
-                try {
-                    status = "Loading model..."
-                    val t0 = System.currentTimeMillis()
-                    gemma.load()
-                    val t1 = System.currentTimeMillis()
-                    var tFirst = 0L
-                    status = "Generating on ${gemma.backendName}..."
-                    val message = target?.let { Prompts.edit(store.html(it.id).orEmpty(), request) } ?: Prompts.create(request)
-                    gemma.generate(Prompts.SYSTEM, message).collect { if (tFirst == 0L) tFirst = System.currentTimeMillis(); output += it }
-                    val t2 = System.currentTimeMillis()
-                    android.util.Log.i("PhonePlayground", "timing backend=${gemma.backendName} load=${t1 - t0}ms firstToken=${tFirst - t1}ms total=${t2 - t1}ms chars=${output.length}")
-                    val html = Prompts.extractHtml(output)
-                    val saved = store.save(target?.id, target?.prompt ?: request, html)
-                    apps = store.list()
-                    status = "Saved: ${saved.title} (${(System.currentTimeMillis() - t0) / 1000}s on ${gemma.backendName})"
-                    prompt = ""
-                    editing = null
-                } catch (e: CancellationException) {
-                    status = "Cancelled"
-                } catch (e: Exception) {
-                    status = "Error: ${e.message}"
-                } finally {
-                    busy = false
-                }
-            }
+        // Open a freshly built app once.
+        LaunchedEffect(vm.justBuilt) {
+            vm.justBuilt?.let { open(it); vm.justBuilt = null }
         }
 
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Phone Playground", style = MaterialTheme.typography.headlineSmall)
-            Text(status, style = MaterialTheme.typography.bodySmall)
+            Text(vm.status, style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, AgentActivity::class.java)) }) { Text("Phone Agent") }
-            if (!gemma.modelPresent) {
+            if (!vm.modelPresent) {
                 Text(
-                    "Push the model once from a computer:\nadb push gemma-4-E2B-it.litertlm ${gemma.modelFile.path}",
+                    "Push the model once from a computer:\nadb push gemma-4-E2B-it.litertlm ${vm.modelPath}",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             OutlinedTextField(
-                value = prompt,
-                onValueChange = { prompt = it },
+                value = vm.prompt,
+                onValueChange = { vm.prompt = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (editing == null) "Describe an app" else "Describe the change to \"${editing!!.title}\"") },
+                enabled = !busy,
+                label = { Text(vm.editing?.let { "Describe the change to \"${it.title}\"" } ?: "Describe an app or widget") },
                 minLines = 2,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = ::generate, enabled = !busy && gemma.modelPresent) { Text(if (editing == null) "Build" else "Apply change") }
-                if (busy) OutlinedButton(onClick = { job?.cancel() }) { Text("Stop") }
-                if (editing != null && !busy) OutlinedButton(onClick = { editing = null }) { Text("New app instead") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Button(onClick = vm::build, enabled = !busy && vm.modelPresent && vm.prompt.isNotBlank()) { Text(if (vm.editing == null) "Build" else "Apply change") }
+                if (busy) OutlinedButton(onClick = vm::stop) { Text("Stop") }
+                if (vm.editing != null && !busy) OutlinedButton(onClick = { vm.editing = null }) { Text("New app instead") }
             }
-            if (output.isNotEmpty() && busy) {
-                Text(output.takeLast(600), style = MaterialTheme.typography.bodySmall, modifier = Modifier.verticalScroll(rememberScrollState()).heightIn(max = 120.dp))
+            if (busy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("${vm.elapsed}s · ${vm.output.length} characters written", style = MaterialTheme.typography.labelSmall)
+                if (vm.output.isNotEmpty()) {
+                    Text(vm.output.takeLast(400), style = MaterialTheme.typography.bodySmall, maxLines = 6)
+                }
+            }
+            if (vm.prompt.isBlank() && !busy && vm.editing == null) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Starters.all.forEach { s -> AssistChip(onClick = { vm.prompt = s.prompt }, label = { Text(s.label) }) }
+                }
             }
             HorizontalDivider()
+            if (apps.isEmpty()) Text("Nothing built yet. Describe an app above, or tap an idea.", style = MaterialTheme.typography.bodyMedium)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(apps, key = { it.id }) { app ->
                     Card(Modifier.fillMaxWidth().clickable { open(app) }) {
@@ -120,14 +93,20 @@ class MainActivity : ComponentActivity() {
                             Text(app.prompt, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 TextButton(onClick = { pin(app) }) { Text("Add widget") }
-                                TextButton(onClick = { editing = app }) { Text("Edit") }
-                                TextButton(onClick = { store.delete(app.id); Snapshots.delete(applicationContext, app.id); Grants.clear(applicationContext, app.id); MiniAppWidget.refresh(applicationContext, app.id); apps = store.list() }) { Text("Delete") }
+                                TextButton(onClick = { vm.editing = app }, enabled = !busy) { Text("Edit") }
+                                TextButton(onClick = { vm.delete(app) }, enabled = !busy) { Text("Delete") }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Titles and lists may have changed while a mini-app was open.
+        if (::store.isInitialized) runCatching { androidx.lifecycle.ViewModelProvider(this)[BuilderModel::class.java].refresh() }
     }
 
     private fun viewIntent(app: MiniApp) =

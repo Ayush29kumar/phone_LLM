@@ -35,11 +35,12 @@ object Snapshots {
         file(context, appId).delete()
     }
 
-    /** Draws the top of a visible view (the viewer's WebView) into a widget-sized square. */
-    fun capture(view: View): Bitmap? {
+    /** Draws the part of the viewer's WebView that has content (not the empty space below it). */
+    fun capture(view: WebView): Bitmap? {
         if (view.width == 0 || view.height == 0) return null
-        val side = minOf(view.width, view.height)
-        val bmp = Bitmap.createBitmap(view.width, side, Bitmap.Config.ARGB_8888)
+        val contentPx = (view.contentHeight * view.resources.displayMetrics.density).toInt()
+        val h = contentPx.coerceIn(view.width / 2, view.height)
+        val bmp = Bitmap.createBitmap(view.width, h, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bmp))
         return bmp
     }
@@ -57,7 +58,8 @@ object Snapshots {
             val bridge = PhoneBridge(context.applicationContext, null, appId, title, web)
             web.addJavascriptInterface(bridge, PhoneBridge.NAME)
             val w = 720
-            val h = 720
+            val h = 1280
+            web.setInitialScale(200)
             web.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             web.layout(0, 0, w, h)
             var finished = false
@@ -65,13 +67,23 @@ object Snapshots {
                 override fun onPageFinished(view: WebView, url: String?) {
                     if (finished) return
                     finished = true
-                    // Give scripts a moment to fill in saved state before drawing.
+                    // Give scripts a moment to fill in saved state, then size the page to its content
+                    // so the widget shows the whole app, not a cropped top.
                     main.postDelayed({
-                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        web.draw(Canvas(bmp))
-                        bridge.close()
-                        web.destroy()
-                        done(bmp)
+                        web.evaluateJavascript("Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)") { v ->
+                            val css = v?.toFloatOrNull() ?: 0f
+                            val scale = w / 360f
+                            val h2 = (css * scale).toInt().coerceIn(w / 2, w * 3)
+                            web.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h2, View.MeasureSpec.EXACTLY))
+                            web.layout(0, 0, w, h2)
+                            main.postDelayed({
+                                val bmp = Bitmap.createBitmap(w, h2, Bitmap.Config.ARGB_8888)
+                                web.draw(Canvas(bmp))
+                                bridge.close()
+                                web.destroy()
+                                done(bmp)
+                            }, 150)
+                        }
                     }, 900)
                 }
             }
