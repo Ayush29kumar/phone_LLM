@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Phone Playground", style = MaterialTheme.typography.headlineSmall)
             Text(status, style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, AgentActivity::class.java)) }) { Text("Phone Agent") }
             if (!gemma.modelPresent) {
                 Text(
                     "Push the model once from a computer:\nadb push gemma-4-E2B-it.litertlm ${gemma.modelFile.path}",
