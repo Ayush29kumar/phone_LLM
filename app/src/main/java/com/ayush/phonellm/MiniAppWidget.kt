@@ -15,6 +15,10 @@ object WidgetLinks {
     fun set(c: Context, widgetId: Int, appId: String) = prefs(c).edit().putString(widgetId.toString(), appId).apply()
     fun get(c: Context, widgetId: Int): String? = prefs(c).getString(widgetId.toString(), null)
     fun remove(c: Context, widgetId: Int) = prefs(c).edit().remove(widgetId.toString()).apply()
+    fun prune(c: Context, liveIds: Set<Int>) {
+        val p = prefs(c)
+        p.edit().apply { p.all.keys.filter { it.toIntOrNull() !in liveIds }.forEach { remove(it) } }.apply()
+    }
     fun allApps(c: Context): Set<String> = prefs(c).all.values.filterIsInstance<String>().toSet()
     fun widgetsFor(c: Context, appId: String): IntArray =
         prefs(c).all.filter { it.value == appId }.keys.mapNotNull { it.toIntOrNull() }.toIntArray()

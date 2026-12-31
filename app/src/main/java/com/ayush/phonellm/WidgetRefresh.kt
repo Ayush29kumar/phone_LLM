@@ -19,6 +19,9 @@ import kotlin.coroutines.resume
 class WidgetRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
+        // Forget links to widgets the launcher has since removed.
+        val live = android.appwidget.AppWidgetManager.getInstance(ctx).getAppWidgetIds(MiniAppWidget.component(ctx)).toSet()
+        WidgetLinks.prune(ctx, live)
         val appIds = WidgetLinks.allApps(ctx)
         if (appIds.isEmpty()) {
             WidgetRefresh.stop(ctx)
