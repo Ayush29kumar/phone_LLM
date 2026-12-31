@@ -5,6 +5,7 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -129,13 +130,19 @@ class MainActivity : ComponentActivity() {
 
     private fun pin(app: MiniApp) {
         val sm = getSystemService(ShortcutManager::class.java)
-        if (!sm.isRequestPinShortcutSupported) return
         val info = ShortcutInfo.Builder(this, "app-${app.id}")
-            .setShortLabel(app.title.take(10))
+            .setShortLabel(app.title.take(12))
             .setLongLabel(app.title)
             .setIcon(Icon.createWithResource(this, android.R.drawable.ic_menu_edit))
             .setIntent(viewIntent(app))
             .build()
-        sm.requestPinShortcut(info, null)
+        // Always publish as a long-press shortcut too, so there is a fallback.
+        runCatching { sm.addDynamicShortcuts(listOf(info)) }
+        if (!sm.isRequestPinShortcutSupported) {
+            Toast.makeText(this, "Your launcher can't pin shortcuts. Long-press the Phone Playground icon instead.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val ok = sm.requestPinShortcut(info, null)
+        Toast.makeText(this, if (ok) "Confirm in your launcher to add it" else "Launcher refused the shortcut", Toast.LENGTH_LONG).show()
     }
 }
