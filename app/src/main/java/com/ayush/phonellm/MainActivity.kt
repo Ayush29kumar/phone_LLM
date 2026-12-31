@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     status = "Loading model..."
                     gemma.load()
-                    status = "Generating..."
+                    status = "Generating on ${gemma.backendName}..."
                     val message = target?.let { Prompts.edit(store.html(it.id).orEmpty(), request) } ?: Prompts.create(request)
                     gemma.generate(Prompts.SYSTEM, message).collect { output += it; }
                     val html = Prompts.extractHtml(output)

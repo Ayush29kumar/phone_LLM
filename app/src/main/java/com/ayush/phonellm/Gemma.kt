@@ -23,17 +23,23 @@ class Gemma(private val context: Context) {
 
     val modelPresent: Boolean get() = modelFile.exists()
 
+    var backendName = "CPU"
+        private set
+
     suspend fun load() = withContext(Dispatchers.Default) {
         if (engine != null) return@withContext
-        val e = Engine(
-            EngineConfig(
-                modelPath = modelFile.path,
-                backend = Backend.CPU(),
-                cacheDir = context.cacheDir.path,
-            )
-        )
-        e.initialize()
-        engine = e
+        // Try the GPU first; fall back to CPU if the device cannot run the model on it.
+        for ((name, backend) in listOf<Pair<String, () -> Backend>>("GPU" to { Backend.GPU() }, "CPU" to { Backend.CPU() })) {
+            try {
+                val e = Engine(EngineConfig(modelPath = modelFile.path, backend = backend(), cacheDir = context.cacheDir.path))
+                e.initialize()
+                engine = e
+                backendName = name
+                return@withContext
+            } catch (t: Throwable) {
+                if (name == "CPU") throw t
+            }
+        }
     }
 
     /** Streams the model's reply to [prompt] as text chunks. One fresh conversation per call. */
