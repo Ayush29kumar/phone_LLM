@@ -31,7 +31,7 @@ class Gemma(private val context: Context) {
         // Try the GPU first; fall back to CPU if the device cannot run the model on it.
         for ((name, backend) in listOf<Pair<String, () -> Backend>>("GPU" to { Backend.GPU() }, "CPU" to { Backend.CPU() })) {
             try {
-                val e = Engine(EngineConfig(modelPath = modelFile.path, backend = backend(), cacheDir = context.cacheDir.path))
+                val e = Engine(EngineConfig(modelPath = modelFile.path, backend = backend(), cacheDir = context.cacheDir.path, maxNumTokens = 3072))
                 e.initialize()
                 engine = e
                 backendName = name

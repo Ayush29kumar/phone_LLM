@@ -1,17 +1,14 @@
 package com.ayush.phonellm
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.os.Bundle
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
-import java.io.ByteArrayInputStream
 
 /** Runs one generated mini-app in a locked-down WebView (no network, no file access). */
 class ViewerActivity : Activity() {
-    @SuppressLint("SetJavaScriptEnabled")
+    private var web: WebView? = null
+    private var appId: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val id = intent.getStringExtra(EXTRA_APP_ID)
@@ -20,28 +17,28 @@ class ViewerActivity : Activity() {
             finish()
             return
         }
-        val web = WebView(this)
-        web.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            blockNetworkLoads = true
+        appId = id
+        val view = WebView(this)
+        Sandbox.configure(view)
+        view.loadDataWithBaseURL(Sandbox.origin(id), html, "text/html", "utf-8", null)
+        setContentView(view)
+        web = view
+    }
+
+    /** Leaving the app refreshes its home-screen widgets with what is on screen now. */
+    override fun onPause() {
+        super.onPause()
+        val id = appId ?: return
+        val view = web ?: return
+        Snapshots.capture(view)?.let {
+            Snapshots.save(this, id, it)
+            MiniAppWidget.refresh(this, id)
         }
-        web.webViewClient = object : WebViewClient() {
-            // The page itself is loaded as a data: URL; only real network requests are blocked.
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                val scheme = request.url.scheme
-                return if (scheme == "http" || scheme == "https" || scheme == "file" || scheme == "content") {
-                    WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-                } else {
-                    null
-                }
-            }
-        }
-        // A per-app origin keeps each app's localStorage separate.
-        web.loadDataWithBaseURL("https://app-$id.local/", html, "text/html", "utf-8", null)
-        setContentView(web)
+    }
+
+    override fun onDestroy() {
+        web?.destroy()
+        super.onDestroy()
     }
 
     companion object {

@@ -4,6 +4,8 @@ import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -58,14 +60,19 @@ class MainActivity : ComponentActivity() {
             job = scope.launch {
                 try {
                     status = "Loading model..."
+                    val t0 = System.currentTimeMillis()
                     gemma.load()
+                    val t1 = System.currentTimeMillis()
+                    var tFirst = 0L
                     status = "Generating on ${gemma.backendName}..."
                     val message = target?.let { Prompts.edit(store.html(it.id).orEmpty(), request) } ?: Prompts.create(request)
-                    gemma.generate(Prompts.SYSTEM, message).collect { output += it; }
+                    gemma.generate(Prompts.SYSTEM, message).collect { if (tFirst == 0L) tFirst = System.currentTimeMillis(); output += it }
+                    val t2 = System.currentTimeMillis()
+                    android.util.Log.i("PhonePlayground", "timing backend=${gemma.backendName} load=${t1 - t0}ms firstToken=${tFirst - t1}ms total=${t2 - t1}ms chars=${output.length}")
                     val html = Prompts.extractHtml(output)
                     val saved = store.save(target?.id, target?.prompt ?: request, html)
                     apps = store.list()
-                    status = "Saved: ${saved.title}"
+                    status = "Saved: ${saved.title} (${(System.currentTimeMillis() - t0) / 1000}s on ${gemma.backendName})"
                     prompt = ""
                     editing = null
                 } catch (e: CancellationException) {
@@ -110,9 +117,9 @@ class MainActivity : ComponentActivity() {
                             Text(app.title, style = MaterialTheme.typography.titleMedium)
                             Text(app.prompt, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(onClick = { pin(app) }) { Text("Add to home") }
+                                TextButton(onClick = { pin(app) }) { Text("Add widget") }
                                 TextButton(onClick = { editing = app }) { Text("Edit") }
-                                TextButton(onClick = { store.delete(app.id); apps = store.list() }) { Text("Delete") }
+                                TextButton(onClick = { store.delete(app.id); Snapshots.delete(applicationContext, app.id); MiniAppWidget.refresh(applicationContext, app.id); apps = store.list() }) { Text("Delete") }
                             }
                         }
                     }
@@ -128,7 +135,32 @@ class MainActivity : ComponentActivity() {
 
     private fun open(app: MiniApp) = startActivity(viewIntent(app))
 
+    /**
+     * Adds a real home-screen widget for [app]. The launcher shows its own confirmation, then calls
+     * [WidgetPinnedReceiver] with the new widget id. If the launcher cannot pin widgets, a shortcut is used.
+     */
     private fun pin(app: MiniApp) {
+        Snapshots.render(applicationContext, app.id) { bmp ->
+            if (bmp != null) Snapshots.save(applicationContext, app.id, bmp)
+            MiniAppWidget.refresh(applicationContext, app.id)
+        }
+        val wm = AppWidgetManager.getInstance(this)
+        if (wm.isRequestPinAppWidgetSupported) {
+            val callback = PendingIntent.getBroadcast(
+                this, app.id.hashCode(),
+                Intent(this, WidgetPinnedReceiver::class.java).putExtra(ViewerActivity.EXTRA_APP_ID, app.id),
+                // Mutable so the system can add the new widget id to it.
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            if (wm.requestPinAppWidget(MiniAppWidget.component(this), null, callback)) {
+                Toast.makeText(this, "Adding widget to your home screen", Toast.LENGTH_SHORT).show()
+                return
+            }
+        }
+        pinShortcut(app)
+    }
+
+    private fun pinShortcut(app: MiniApp) {
         val sm = getSystemService(ShortcutManager::class.java)
         val info = ShortcutInfo.Builder(this, "app-${app.id}")
             .setShortLabel(app.title.take(12))
@@ -136,13 +168,8 @@ class MainActivity : ComponentActivity() {
             .setIcon(Icon.createWithResource(this, android.R.drawable.ic_menu_edit))
             .setIntent(viewIntent(app))
             .build()
-        // Always publish as a long-press shortcut too, so there is a fallback.
         runCatching { sm.addDynamicShortcuts(listOf(info)) }
-        if (!sm.isRequestPinShortcutSupported) {
-            Toast.makeText(this, "Your launcher can't pin shortcuts. Long-press the Phone Playground icon instead.", Toast.LENGTH_LONG).show()
-            return
-        }
-        val ok = sm.requestPinShortcut(info, null)
-        Toast.makeText(this, if (ok) "Added to your home screen" else "Launcher refused the shortcut", Toast.LENGTH_LONG).show()
+        val ok = sm.isRequestPinShortcutSupported && sm.requestPinShortcut(info, null)
+        Toast.makeText(this, if (ok) "Your launcher has no widgets, added a shortcut instead" else "Your launcher can't add widgets or shortcuts", Toast.LENGTH_LONG).show()
     }
 }

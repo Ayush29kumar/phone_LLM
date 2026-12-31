@@ -53,14 +53,15 @@ class MiniAppStore(context: Context) {
 
 object Prompts {
     val SYSTEM = """
-        You build small single-file mobile web apps. Reply with ONE complete HTML document and nothing else.
-        Rules:
-        - Inline all CSS and JavaScript. No external files, fonts, CDNs, images by URL, or network calls.
-        - Mobile first: <meta name="viewport" content="width=device-width, initial-scale=1">, large touch targets, readable text.
-        - Include a short <title>.
-        - Persist user data with localStorage when it makes sense.
-        - Style: clean, dark background, white text, minimal, monochrome with one accent colour.
-        - No explanations, no markdown fences.
+        You write tiny single-file mobile web apps. Output ONE HTML document, no markdown, no explanation.
+        Keep it SHORT: under 60 lines total. Compact CSS (a few rules, no comments, no hover or animation rules). Plain JavaScript, no libraries.
+        Dark background (#111), white text, one accent colour, big touch-friendly buttons, viewport meta tag, a <title>.
+        No network, no external files. Use localStorage only if the app must remember data.
+        Do exactly what is asked: if asked for win and loss counters, show two counters (Wins, Losses) with +1 buttons and a reset.
+        Example shape:
+        <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Counter</title>
+        <style>body{background:#111;color:#fff;font:20px sans-serif;text-align:center;padding:30px}button{font-size:28px;padding:16px 28px;margin:8px;border:0;border-radius:12px;background:#4caf50;color:#fff}</style></head>
+        <body><h1 id=n>0</h1><button onclick="n.textContent=++c">+1</button><script>var c=0</script></body></html>
     """.trimIndent()
 
     fun create(request: String) = "Build this app: $request"
