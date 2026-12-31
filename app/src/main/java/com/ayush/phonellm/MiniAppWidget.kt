@@ -34,12 +34,50 @@ class MiniAppWidget : AppWidgetProvider() {
         ids.forEach { WidgetLinks.remove(context, it) }
     }
 
+    /** A widget button was tapped: run its script in the app off screen, then redraw. */
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACTION_RUN) return super.onReceive(context, intent)
+        val appId = intent.getStringExtra(ViewerActivity.EXTRA_APP_ID) ?: return
+        val index = intent.getIntExtra(EXTRA_ACTION, -1)
+        val action = WidgetSpec.actions(MiniAppStore(context).html(appId)).getOrNull(index) ?: return
+        val pending = goAsync()
+        val app = context.applicationContext
+        Snapshots.render(app, appId, action.js) { bmp ->
+            try {
+                if (bmp != null) Snapshots.save(app, appId, bmp)
+                refresh(app, appId)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
     override fun onEnabled(context: Context) = WidgetRefresh.ensure(context)
 
     override fun onDisabled(context: Context) = WidgetRefresh.stop(context)
 
     companion object {
+        private const val ACTION_RUN = "com.ayush.phonellm.WIDGET_ACTION"
+        private const val EXTRA_ACTION = "action"
+        private val ACTION_IDS = intArrayOf(R.id.widget_action_0, R.id.widget_action_1, R.id.widget_action_2)
+
         fun component(c: Context) = ComponentName(c, MiniAppWidget::class.java)
+
+        private fun bindActions(context: Context, views: RemoteViews, widgetId: Int, appId: String?) {
+            val actions = appId?.let { WidgetSpec.actions(MiniAppStore(context).html(it)) }.orEmpty()
+            views.setViewVisibility(R.id.widget_actions, if (actions.isEmpty()) View.GONE else View.VISIBLE)
+            ACTION_IDS.forEachIndexed { i, viewId ->
+                val a = actions.getOrNull(i)
+                views.setViewVisibility(viewId, if (a == null) View.GONE else View.VISIBLE)
+                if (a != null) {
+                    views.setTextViewText(viewId, a.label)
+                    val run = Intent(context, MiniAppWidget::class.java).setAction(ACTION_RUN)
+                        .putExtra(ViewerActivity.EXTRA_APP_ID, appId).putExtra(EXTRA_ACTION, i)
+                    // Request code unique per widget and button.
+                    views.setOnClickPendingIntent(viewId, PendingIntent.getBroadcast(context, widgetId * 8 + i, run, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                }
+            }
+        }
 
         fun update(context: Context, manager: AppWidgetManager, widgetId: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_miniapp)
@@ -52,7 +90,7 @@ class MiniAppWidget : AppWidgetProvider() {
                 val pick = Intent(context, WidgetConfigActivity::class.java)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                views.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, widgetId, pick, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                views.setOnClickPendingIntent(R.id.widget_body, PendingIntent.getActivity(context, widgetId, pick, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             } else {
                 val bmp = Snapshots.load(context, app.id)
                 if (bmp != null) {
@@ -68,8 +106,9 @@ class MiniAppWidget : AppWidgetProvider() {
                     .setAction("com.ayush.phonellm.OPEN_APP")
                     .putExtra(ViewerActivity.EXTRA_APP_ID, app.id)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                views.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, widgetId, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                views.setOnClickPendingIntent(R.id.widget_body, PendingIntent.getActivity(context, widgetId, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             }
+            bindActions(context, views, widgetId, app?.id)
             manager.updateAppWidget(widgetId, views)
         }
 

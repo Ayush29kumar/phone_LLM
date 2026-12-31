@@ -27,7 +27,7 @@ object Snapshots {
         file(context, appId).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
 
     fun save(context: Context, appId: String, bitmap: Bitmap) {
-        val scaled = scaleToWidget(bitmap)
+        val scaled = scaleToWidget(trimBlank(bitmap))
         file(context, appId).outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -47,7 +47,13 @@ object Snapshots {
 
     /** Renders a mini-app off screen and calls [done] on the main thread with its picture (or null). */
     @SuppressLint("SetJavaScriptEnabled")
-    fun render(context: Context, appId: String, done: (Bitmap?) -> Unit) {
+    fun render(context: Context, appId: String, done: (Bitmap?) -> Unit) = render(context, appId, null, done)
+
+    /**
+     * Like [render], but first runs [script] in the page (a widget button). The app saves its own
+     * state (localStorage), so opening it later shows the same result.
+     */
+    fun render(context: Context, appId: String, script: String?, done: (Bitmap?) -> Unit) {
         val html = MiniAppStore(context).html(appId) ?: return done(null)
         val main = Handler(Looper.getMainLooper())
         main.post {
@@ -70,6 +76,7 @@ object Snapshots {
                     // Give scripts a moment to fill in saved state, then size the page to its content
                     // so the widget shows the whole app, not a cropped top.
                     main.postDelayed({
+                        if (script != null) web.evaluateJavascript("try{$script}catch(e){}", null)
                         web.evaluateJavascript("Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)") { v ->
                             val css = v?.toFloatOrNull() ?: 0f
                             val scale = w / 360f
@@ -89,6 +96,39 @@ object Snapshots {
             }
             web.loadDataWithBaseURL(Sandbox.origin(appId), PhoneBridge.inject(html), "text/html", "utf-8", null)
         }
+    }
+
+    /**
+     * Cuts the empty background above and below the content, so a small app is not shrunk to a
+     * speck inside its widget. Works for any page: it compares rows with the background colour.
+     */
+    fun trimBlank(src: Bitmap, margin: Int = 24): Bitmap {
+        val w = src.width
+        val h = src.height
+        if (w < 8 || h < 8) return src
+        val bg = src.getPixel(w / 2, h - 1)
+        fun near(a: Int, b: Int): Boolean {
+            val dr = ((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)
+            val dg = ((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)
+            val db = (a and 0xFF) - (b and 0xFF)
+            return dr * dr + dg * dg + db * db < 300
+        }
+        val row = IntArray(w)
+        fun blank(y: Int): Boolean {
+            src.getPixels(row, 0, w, 0, y, w, 1)
+            var x = 0
+            while (x < w) { if (!near(row[x], bg)) return false; x += 4 }
+            return true
+        }
+        var top = 0
+        while (top < h && blank(top)) top++
+        if (top >= h) return src
+        var bottom = h - 1
+        while (bottom > top && blank(bottom)) bottom--
+        val y0 = (top - margin).coerceAtLeast(0)
+        val y1 = (bottom + margin).coerceAtMost(h - 1)
+        if (y0 == 0 && y1 == h - 1) return src
+        return Bitmap.createBitmap(src, 0, y0, w, y1 - y0 + 1)
     }
 
     private fun scaleToWidget(src: Bitmap): Bitmap =

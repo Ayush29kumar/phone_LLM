@@ -61,6 +61,9 @@ object Prompts {
         phone.battery() -> {level, charging}; phone.calendar(days) -> [{title, start, end, location}] (times in ms);
         phone.notify(title, text, minutesFromNow) schedules a reminder; phone.vibrate(ms); phone.copy(text); phone.share(text);
         phone.ask(question) -> short text answer from the on-device AI. Wrap calls in try/catch: the user may refuse.
+        Home-screen widget buttons (optional, up to 3): if the app has a few main actions, declare them so they work right on the widget:
+        <script type="application/json" id="widget">{"actions":[{"label":"+1 Win","js":"addWin()"}]}</script>
+        Each "js" must call a global function that updates the screen and saves to localStorage. Keep labels under 12 characters.
         Do exactly what is asked: if asked for win and loss counters, show two counters (Wins, Losses) with +1 buttons and a reset.
         Example shape:
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Counter</title>
