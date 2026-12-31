@@ -47,6 +47,7 @@ class WidgetConfigActivity : ComponentActivity() {
 
     private fun choose(widgetId: Int, app: MiniApp) {
         WidgetLinks.set(this, widgetId, app.id)
+        WidgetRefresh.ensure(applicationContext)
         val manager = AppWidgetManager.getInstance(this)
         MiniAppWidget.update(this, manager, widgetId)
         if (Snapshots.load(this, app.id) == null) {

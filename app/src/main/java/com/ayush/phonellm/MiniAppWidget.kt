@@ -15,6 +15,7 @@ object WidgetLinks {
     fun set(c: Context, widgetId: Int, appId: String) = prefs(c).edit().putString(widgetId.toString(), appId).apply()
     fun get(c: Context, widgetId: Int): String? = prefs(c).getString(widgetId.toString(), null)
     fun remove(c: Context, widgetId: Int) = prefs(c).edit().remove(widgetId.toString()).apply()
+    fun allApps(c: Context): Set<String> = prefs(c).all.values.filterIsInstance<String>().toSet()
     fun widgetsFor(c: Context, appId: String): IntArray =
         prefs(c).all.filter { it.value == appId }.keys.mapNotNull { it.toIntOrNull() }.toIntArray()
 }
@@ -28,6 +29,10 @@ class MiniAppWidget : AppWidgetProvider() {
     override fun onDeleted(context: Context, ids: IntArray) {
         ids.forEach { WidgetLinks.remove(context, it) }
     }
+
+    override fun onEnabled(context: Context) = WidgetRefresh.ensure(context)
+
+    override fun onDisabled(context: Context) = WidgetRefresh.stop(context)
 
     companion object {
         fun component(c: Context) = ComponentName(c, MiniAppWidget::class.java)
@@ -79,6 +84,7 @@ class WidgetPinnedReceiver : android.content.BroadcastReceiver() {
         val appId = intent.getStringExtra(ViewerActivity.EXTRA_APP_ID) ?: return
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
         WidgetLinks.set(context, widgetId, appId)
+        WidgetRefresh.ensure(context)
         MiniAppWidget.update(context, AppWidgetManager.getInstance(context), widgetId)
     }
 }
